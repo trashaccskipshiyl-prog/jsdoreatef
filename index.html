@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mastumetro</title>
+    <style>
+        body {
+            font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, 'Open Sans', 'Helvetica Neue', sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            margin: 0;
+        }
+        #startStopBtn {
+            font-size: 24px;
+            padding: 15px 30px;
+            margin-bottom: 20px;
+            border: none;
+            border-radius: 50px;
+            cursor: pointer;
+            background-color: #5645a0;
+            color: white;
+        }
+        #startStopBtn:hover {
+            background-color: #8b7fbe;
+        }
+        #startStopBtn.stop {
+            background-color: #f44336;
+        }
+        #startStopBtn.stop:hover {
+            background-color: #da190b;
+        }
+        .speed-group {
+            display: flex;
+            gap: 10px;
+            margin-top: 10px;
+        }
+        .speed-btn {
+            font-size: 14px;
+            padding: 8px 12px;
+            border: none;
+            border-radius: 30px;
+            cursor: pointer;
+            background-color: #ddd;
+            color: black;
+        }
+        .speed-btn.active {
+            background-color: #4c82af;
+            color: white;
+        }
+        .speed-btn:hover {
+            background-color: #ccc;
+        }
+        .speed-btn.active:hover {
+            background-color: #d82f11;
+        }
+        #titolo {
+            color:  pink;
+            font-size: 60px;
+            font-style: italic;
+            font-family: Arial, Helvetica, sans-serif;
+        }
+    </style>
+</head>
+<body style="background: #4d1d1d;">
+    <h1 id="titolo">Mastu-metro</h1>
+    <br>
+    <br>
+    <br>
+    <br>
+    <br>
+    <br>
+    <button id="startStopBtn">Inizia</button>
+        <br>
+    <br>
+    <br>
+    <br>
+    <br>
+    <br>
+    <div class="speed-group">
+        <button class="speed-btn active" data-pool="0">Lento</button>
+        <button class="speed-btn" data-pool="1">Medio</button>
+        <button class="speed-btn" data-pool="2">Veloce</button>
+    </div>
+
+    <script>
+        // Spiegazione ovvia: Questo script crea un metronomo che cambia velocità casualmente da un pool selezionato.
+        // I pool sono array di BPM (battiti per minuto) ragionevoli:
+        // - Lento: 40, 50, 60, 70 BPM (lento, per ritmi calmi)
+        // - Medio: 80, 90, 100 BPM (standard, per marcia normale)
+        // - Veloce: 110, 120, 130, 140 BPM (veloce, per energia)
+        // Ogni ciclo dura un tempo casuale tra 5 e 10 secondi.
+        // Il tick è un beep audio generato con Web Audio API (semplice onda sinusoidale alta per simulare un metronomo).
+        // Il bottone "Inizia" diventa "Stop" e ferma tutto quando premuto di nuovo.
+        // I mini pulsanti selezionano il pool; solo uno attivo alla volta.
+
+        const pools = [
+            [40, 50, 60, 70],  // Pool 0: Lento
+            [80, 90, 100],     // Pool 1: Medio
+            [110, 120, 130, 140] // Pool 2: Veloce
+        ];
+        let currentPool = 0;
+        let isRunning = false;
+        let intervalId = null;
+        let timeoutId = null;
+        let audioContext = null;
+
+        const startStopBtn = document.getElementById('startStopBtn');
+        const speedBtns = document.querySelectorAll('.speed-btn');
+
+        // Inizializza AudioContext per i tick (spiegazione: serve per generare audio senza file esterni)
+        function initAudio() {
+            if (!audioContext) {
+                audioContext = new (window.AudioContext || window.webkitAudioContext)();
+            }
+        }
+
+        // Funzione per riprodurre un tick (beep corto ad alta frequenza, come un metronomo)
+        function playTick() {
+            initAudio();
+            const oscillator = audioContext.createOscillator();
+            const gainNode = audioContext.createGain();
+            oscillator.connect(gainNode);
+            gainNode.connect(audioContext.destination);
+            oscillator.frequency.value = 800; // Frequenza alta per suono "tick"
+            gainNode.gain.setValueAtTime(0.3, audioContext.currentTime);
+            gainNode.gain.exponentialRampToValueAtTime(0.01, audioContext.currentTime + 0.1);
+            oscillator.start(audioContext.currentTime);
+            oscillator.stop(audioContext.currentTime + 0.1);
+        }
+
+        // Cambia pool di velocità
+        speedBtns.forEach(btn => {
+            btn.addEventListener('click', () => {
+                speedBtns.forEach(b => b.classList.remove('active'));
+                btn.classList.add('active');
+                currentPool = parseInt(btn.dataset.pool);
+                // Se running, riavvia con nuovo pool
+                if (isRunning) {
+                    stopCurrentCycle();
+                    startNewCycle();
+                }
+            });
+        });
+
+        // Ferma il ciclo corrente
+        function stopCurrentCycle() {
+            if (intervalId) {
+                clearInterval(intervalId);
+                intervalId = null;
+            }
+            if (timeoutId) {
+                clearTimeout(timeoutId);
+                timeoutId = null;
+            }
+        }
+
+        // Inizia un nuovo ciclo: BPM casuale, intervallo tick, durata casuale 5-10s
+        function startNewCycle() {
+            if (!isRunning) return;
+            const bpm = pools[currentPool][Math.floor(Math.random() * pools[currentPool].length)];
+            const intervalMs = (60 / bpm) * 1000; // Intervallo in ms tra tick
+            stopCurrentCycle(); // Pulisci precedente
+
+            // Inizia i tick
+            playTick(); // Primo tick immediato
+            intervalId = setInterval(playTick, intervalMs);
+
+            // Durata ciclo casuale 5-10 secondi
+            const durationSec = 5 + Math.random() * 5; // Da 5 a 10
+            timeoutId = setTimeout(() => {
+                stopCurrentCycle();
+                startNewCycle(); // Ricomincia loop
+            }, durationSec * 1000);
+        }
+
+        // Evento bottone Inizia/Stop
+        startStopBtn.addEventListener('click', () => {
+            if (!isRunning) {
+                isRunning = true;
+                startStopBtn.textContent = 'Stop';
+                startStopBtn.classList.add('stop');
+                initAudio(); // Inizializza audio se non fatto
+                startNewCycle(); // Inizia primo ciclo
+            } else {
+                isRunning = false;
+                stopCurrentCycle();
+                startStopBtn.textContent = 'Inizia';
+                startStopBtn.classList.remove('stop');
+            }
+        });
+    </script>
+</body>
+</html>
